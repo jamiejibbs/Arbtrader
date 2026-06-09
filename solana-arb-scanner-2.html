@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arb Paper Trader — Solana</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap');
+
+  :root {
+    --bg: #050508;
+    --surface: #0d0d14;
+    --surface2: #11111c;
+    --border: #1a1a2e;
+    --green: #00ff9d;
+    --yellow: #f5c518;
+    --red: #ff4d6d;
+    --muted: #4a4a6a;
+    --text: #e0e0f0;
+    --subtext: #7070a0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+    padding: 16px 14px 32px;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .logo {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--green);
+    letter-spacing: 0.08em;
+  }
+  .logo sub { color: var(--subtext); font-size: 10px; display: block; font-weight: 400; margin-top: 1px; }
+
+  .status-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  #status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.3s;
+    flex-shrink: 0;
+  }
+  #status-dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 2s infinite; }
+  #status-dot.error { background: var(--red); }
+  @keyframes pulse { 0%,100%{opacity:1}50%{opacity:0.35} }
+  #status-text { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--subtext); }
+
+  /* ── Tabs ── */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 4px;
+  }
+  .tab {
+    flex: 1;
+    padding: 8px 4px;
+    text-align: center;
+    font-size: 11px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--subtext);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    border: none;
+    background: transparent;
+  }
+  .tab.active { background: var(--border); color: var(--green); }
+
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* ── Balance hero ── */
+  .balance-hero {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 16px 14px;
+    margin-bottom: 14px;
+    position: relative;
+    overflow: hidden;
+  }
+  .balance-hero::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--green), transparent);
+  }
+  .balance-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--subtext); margin-bottom: 6px; font-family: 'IBM Plex Mono', monospace; }
+  .balance-amount { font-family: 'IBM Plex Mono', monospace; font-size: 32px; font-weight: 600; color: var(--text); line-height: 1; }
+  .balance-amount span { font-size: 16px; color: var(--subtext); margin-left: 4px; }
+  .balance-pnl {
+    margin-top: 8px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .balance-pnl.pos { color: var(--green); }
+  .balance-pnl.neg { color: var(--red); }
+  .balance-pnl.zero { color: var(--subtext); }
+  .balance-sub { font-size: 10px; color: var(--subtext); margin-top: 3px; }
+
+  /* ── Stats row ── */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 8px;
+    text-align: center;
+  }
+  .stat-value {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--green);
+    line-height: 1;
+  }
+  .stat-value.red { color: var(--red); }
+  .stat-value.yellow { color: var(--yellow); }
+  .stat-label { font-size: 9px; color: var(--subtext); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.05em; }
+
+  /* ── Controls ── */
+  .threshold-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+  }
+  .threshold-label { font-size: 12px; color: var(--subtext); }
+  .threshold-label strong { font-family: 'IBM Plex Mono', monospace; color: var(--green); font-weight: 600; }
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 110px; height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--green);
+    cursor: pointer;
+  }
+
+  .controls { display: flex; gap: 8px; margin-bottom: 18px; }
+  button {
+    flex: 1;
+    padding: 12px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    transition: all 0.2s;
+  }
+  #btn-start { background: var(--green); color: #050508; border-color: var(--green); }
+  #btn-start:disabled { opacity: 0.4; cursor: not-allowed; }
+  #btn-stop { background: transparent; color: var(--red); border-color: var(--red); }
+  #btn-stop:disabled { opacity: 0.3; cursor: not-allowed; }
+  #btn-reset { background: transparent; color: var(--subtext); border-color: var(--border); flex: 0 0 auto; padding: 12px 14px; }
+
+  /* ── Section label ── */
+  .section-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--subtext);
+    margin-bottom: 8px;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  /* ── Live opps ── */
+  #opportunities { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; min-height: 70px; }
+  .opp-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 11px 14px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 8px;
+    position: relative;
+    overflow: hidden;
+    animation: slideIn 0.3s ease;
+  }
+  .opp-card::before { content:''; position:absolute; left:0;top:0;bottom:0; width:3px; background:var(--green); }
+  .opp-card.weak::before { background: var(--yellow); }
+  @keyframes slideIn { from{opacity:0;transform:translateY(-5px)} to{opacity:1;transform:translateY(0)} }
+  .opp-pair { font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:600; }
+  .opp-meta { font-size:11px; color:var(--subtext); margin-top:2px; }
+  .opp-profit { font-family:'IBM Plex Mono',monospace; font-size:14px; font-weight:600; color:var(--green); text-align:right; }
+  .opp-profit.weak { color:var(--yellow); }
+  .opp-age { font-size:10px; color:var(--muted); text-align:right; margin-top:2px; }
+
+  .empty-state { text-align:center; padding:24px 0; color:var(--subtext); font-size:13px; }
+  .empty-state .icon { font-size:26px; margin-bottom:6px; }
+
+  /* ── Log ── */
+  #log-container {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    height: 160px;
+    overflow-y: auto;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    line-height: 1.75;
+  }
+  .log-line { color: var(--subtext); }
+  .log-line.info { color: var(--text); }
+  .log-line.good { color: var(--green); }
+  .log-line.trade { color: #60cfff; }
+  .log-line.warn { color: var(--yellow); }
+  .log-line.err { color: var(--red); }
+
+  /* ── Trade history ── */
+  .trade-filters {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+  .filter-btn {
+    flex: 0 0 auto;
+    padding: 5px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    font-size: 11px;
+    font-family: 'IBM Plex Mono', monospace;
+    color: var(--subtext);
+    background: var(--surface);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .filter-btn.active { border-color: var(--green); color: var(--green); background: #00ff9d12; }
+
+  #trade-list { display: flex; flex-direction: column; gap: 8px; }
+
+  .trade-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    position: relative;
+    overflow: hidden;
+  }
+  .trade-card::before { content:''; position:absolute; left:0;top:0;bottom:0; width:3px; }
+  .trade-card.win::before { background: var(--green); }
+  .trade-card.loss::before { background: var(--red); }
+  .trade-card.pending::before { background: var(--yellow); }
+
+  .trade-top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .trade-pair { font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:600; }
+  .trade-pnl { font-family:'IBM Plex Mono',monospace; font-size:14px; font-weight:600; }
+  .trade-pnl.pos { color: var(--green); }
+  .trade-pnl.neg { color: var(--red); }
+  .trade-pnl.pend { color: var(--yellow); }
+  .trade-detail { font-size:11px; color:var(--subtext); margin-top:4px; display:flex; gap:12px; flex-wrap:wrap; }
+
+  /* ── Performance page ── */
+  .perf-section { margin-bottom: 20px; }
+  .perf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .perf-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 12px;
+  }
+  .perf-val { font-family:'IBM Plex Mono',monospace; font-size:18px; font-weight:600; color:var(--text); }
+  .perf-val.pos { color: var(--green); }
+  .perf-val.neg { color: var(--red); }
+  .perf-lbl { font-size:10px; color:var(--subtext); margin-top:4px; text-transform:uppercase; letter-spacing:0.06em; }
+
+  .equity-chart {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+  .equity-chart canvas { width: 100% !important; }
+  .chart-title { font-size:10px; color:var(--subtext); font-family:'IBM Plex Mono',monospace; text-transform:uppercase; letter-spacing:0.08em; margin-bottom:10px; }
+
+  .pair-breakdown { display: flex; flex-direction: column; gap: 6px; }
+  .pair-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .pair-name { font-family:'IBM Plex Mono',monospace; font-size:12px; font-weight:600; flex:1; }
+  .pair-bar-wrap { flex: 2; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .pair-bar { height: 100%; border-radius: 3px; background: var(--green); transition: width 0.4s; }
+  .pair-bar.neg { background: var(--red); }
+  .pair-pnl { font-family:'IBM Plex Mono',monospace; font-size:12px; font-weight:600; width:70px; text-align:right; }
+  .pair-pnl.pos { color: var(--green); }
+  .pair-pnl.neg { color: var(--red); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    ARB/TRADER
+    <sub>Solana Paper Trading</sub>
+  </div>
+  <div class="status-badge">
+    <span id="status-dot"></span>
+    <span id="status-text">Idle</span>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('scanner')">Scanner</button>
+  <button class="tab" onclick="switchTab('trades')">Trades</button>
+  <button class="tab" onclick="switchTab('performance')">P&amp;L</button>
+</div>
+
+<!-- ═══════════════ SCANNER TAB ═══════════════ -->
+<div id="page-scanner" class="page active">
+
+  <div class="balance-hero">
+    <div class="balance-label">Virtual Balance</div>
+    <div class="balance-amount" id="hero-balance">1,000.00<span>USDC</span></div>
+    <div class="balance-pnl zero" id="hero-pnl">$0.00 (0.00%)</div>
+    <div class="balance-sub" id="hero-sub">Starting balance: $1,000.00 · <span id="hero-trades">0</span> trades</div>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-value" id="stat-scans">0</div>
+      <div class="stat-label">Scans</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value" id="stat-wins">0</div>
+      <div class="stat-label">Wins</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value red" id="stat-losses">0</div>
+      <div class="stat-label">Losses</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value yellow" id="stat-best">—</div>
+      <div class="stat-label">Best</div>
+    </div>
+  </div>
+
+  <div class="threshold-row">
+    <div class="threshold-label">Min gap: <strong id="threshold-display">0.3%</strong></div>
+    <input type="range" id="threshold-slider" min="1" max="30" value="3" step="1">
+  </div>
+
+  <div class="controls">
+    <button id="btn-start">▶ Start</button>
+    <button id="btn-stop" disabled>■ Stop</button>
+    <button id="btn-reset" title="Reset paper wallet">↺</button>
+  </div>
+
+  <div class="section-label">Live Opportunities</div>
+  <div id="opportunities">
+    <div class="empty-state"><div class="icon">⬡</div>Start scanning to detect price gaps</div>
+  </div>
+
+  <div class="section-label" style="margin-top:16px">Activity Log</div>
+  <div id="log-container"></div>
+</div>
+
+<!-- ═══════════════ TRADES TAB ═══════════════ -->
+<div id="page-trades" class="page">
+  <div class="trade-filters">
+    <button class="filter-btn active" onclick="setFilter('all',this)">All</button>
+    <button class="filter-btn" onclick="setFilter('win',this)">Wins</button>
+    <button class="filter-btn" onclick="setFilter('loss',this)">Losses</button>
+    <button class="filter-btn" onclick="setFilter('pending',this)">Open</button>
+  </div>
+  <div id="trade-list">
+    <div class="empty-state"><div class="icon">📋</div>No trades yet</div>
+  </div>
+</div>
+
+<!-- ═══════════════ PERFORMANCE TAB ═══════════════ -->
+<div id="page-performance" class="page">
+  <div class="equity-chart">
+    <div class="chart-title">Equity Curve</div>
+    <canvas id="equity-canvas" height="120"></canvas>
+  </div>
+
+  <div class="perf-section">
+    <div class="section-label">Summary</div>
+    <div class="perf-grid">
+      <div class="perf-card">
+        <div class="perf-val" id="perf-total-pnl">$0.00</div>
+        <div class="perf-lbl">Total P&L</div>
+      </div>
+      <div class="perf-card">
+        <div class="perf-val" id="perf-winrate">—</div>
+        <div class="perf-lbl">Win Rate</div>
+      </div>
+      <div class="perf-card">
+        <div class="perf-val" id="perf-avg-win">—</div>
+        <div class="perf-lbl">Avg Win</div>
+      </div>
+      <div class="perf-card">
+        <div class="perf-val" id="perf-avg-loss">—</div>
+        <div class="perf-lbl">Avg Loss</div>
+      </div>
+      <div class="perf-card">
+        <div class="perf-val" id="perf-best-trade">—</div>
+        <div class="perf-lbl">Best Trade</div>
+      </div>
+      <div class="perf-card">
+        <div class="perf-val" id="perf-worst-trade">—</div>
+        <div class="perf-lbl">Worst Trade</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="perf-section">
+    <div class="section-label">P&L by Pair</div>
+    <div class="pair-breakdown" id="pair-breakdown">
+      <div class="empty-state" style="padding:16px 0"><div class="icon">📊</div>No data yet</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── Constants ────────────────────────────────────────────────────────────────
+const STORAGE_KEY = 'arb_paper_trader_v2';
+const STARTING_BALANCE = 1000;
+const TRADE_SIZE = 50;       // USDC per paper trade
+const FEE_RATE = 0.003;      // 0.3% per leg (0.6% round trip)
+const HOLD_SECONDS = 15;     // how long we "hold" the arb position before closing
+// CoinGecko free API - no CORS issues
+const CG_URL = 'https://api.coingecko.com/api/v3/simple/price';
+
+const TOKENS = {
+  SOL:  'solana',
+  RAY:  'raydium',
+  JUP:  'jupiter-exchange-solana',
+  BONK: 'bonk',
+  WIF:  'dogwifcoin',
+  ORCA: 'orca',
+  PYTH: 'pyth-network',
+};
+
+const PAIRS = [
+  ['SOL','RAY'],['SOL','JUP'],['SOL','BONK'],
+  ['SOL','WIF'],['RAY','JUP'],['BONK','WIF'],['JUP','WIF'],
+];
+
+// ─── State ────────────────────────────────────────────────────────────────────
+let state = loadState();
+let running = false;
+let scanInterval = null;
+let closeInterval = null;
+let totalScans = 0;
+let liveOpps = [];
+let priceHistory = {};
+let tradeFilter = 'all';
+let currentPrices = {};
+
+function defaultState() {
+  return {
+    balance: STARTING_BALANCE,
+    trades: [],
+    equityCurve: [{ t: Date.now(), v: STARTING_BALANCE }],
+  };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  return defaultState();
+}
+
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) {}
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const fmt = n => n.toFixed(2);
+const fmtSign = n => (n >= 0 ? '+' : '') + fmt(n);
+
+function timeAgo(ts) {
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.floor(s/60)}m ago`;
+  return `${Math.floor(s/3600)}h ago`;
+}
+
+function formatDate(ts) {
+  return new Date(ts).toLocaleString('en-GB', {
+    month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'
+  });
+}
+
+// ─── Logging ──────────────────────────────────────────────────────────────────
+function log(msg, type='log') {
+  const el = document.createElement('div');
+  el.className = `log-line ${type}`;
+  const now = new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  el.textContent = `[${now}] ${msg}`;
+  const c = $('log-container');
+  c.appendChild(el);
+  c.scrollTop = c.scrollHeight;
+  while (c.children.length > 300) c.removeChild(c.firstChild);
+}
+
+// ─── Status ───────────────────────────────────────────────────────────────────
+function setStatus(cls, text) {
+  $('status-dot').className = cls;
+  $('status-text').textContent = text;
+}
+
+// ─── Tab switching ────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  $(`page-${name}`).classList.add('active');
+  event.target.classList.add('active');
+  if (name === 'performance') renderPerformance();
+  if (name === 'trades') renderTrades();
+}
+
+function setFilter(f, el) {
+  tradeFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  renderTrades();
+}
+
+// ─── UI Updates ───────────────────────────────────────────────────────────────
+function updateHero() {
+  const pnl = state.balance - STARTING_BALANCE;
+  const pct = (pnl / STARTING_BALANCE) * 100;
+  const closed = state.trades.filter(t => t.status !== 'pending');
+  const wins = closed.filter(t => t.pnl > 0).length;
+  const losses = closed.filter(t => t.pnl <= 0).length;
+
+  $('hero-balance').innerHTML = `${fmt(state.balance)}<span>USDC</span>`;
+  const pnlEl = $('hero-pnl');
+  pnlEl.textContent = `${fmtSign(pnl)} (${fmtSign(pct)}%)`;
+  pnlEl.className = `balance-pnl ${pnl > 0 ? 'pos' : pnl < 0 ? 'neg' : 'zero'}`;
+  $('hero-trades').textContent = state.trades.length;
+  $('stat-wins').textContent = wins;
+  $('stat-losses').textContent = losses;
+
+  const best = closed.reduce((b, t) => t.pnl > b ? t.pnl : b, 0);
+  $('stat-best').textContent = best > 0 ? `+${fmt(best)}` : '—';
+}
+
+function updateScanStats() {
+  $('stat-scans').textContent = totalScans;
+}
+
+// ─── Opportunities ────────────────────────────────────────────────────────────
+function renderOpps() {
+  const c = $('opportunities');
+  if (!liveOpps.length) {
+    c.innerHTML = '<div class="empty-state"><div class="icon">⬡</div>No gaps detected yet</div>';
+    return;
+  }
+  c.innerHTML = '';
+  for (const o of liveOpps) {
+    const d = document.createElement('div');
+    d.className = `opp-card ${o.strong ? '' : 'weak'}`;
+    d.innerHTML = `
+      <div>
+        <div class="opp-pair">${o.pair}</div>
+        <div class="opp-meta">Gap: ${o.gap.toFixed(3)}% · Size: $${TRADE_SIZE}</div>
+      </div>
+      <div>
+        <div class="opp-profit ${o.strong?'':'weak'}">${fmtSign(o.gap)}%</div>
+        <div class="opp-age">${timeAgo(o.time)}</div>
+      </div>`;
+    c.appendChild(d);
+  }
+}
+
+// ─── Trade History ────────────────────────────────────────────────────────────
+function renderTrades() {
+  const c = $('trade-list');
+  let trades = [...state.trades].reverse();
+  if (tradeFilter === 'win') trades = trades.filter(t => t.status === 'closed' && t.pnl > 0);
+  else if (tradeFilter === 'loss') trades = trades.filter(t => t.status === 'closed' && t.pnl <= 0);
+  else if (tradeFilter === 'pending') trades = trades.filter(t => t.status === 'pending');
+
+  if (!trades.length) {
+    c.innerHTML = '<div class="empty-state"><div class="icon">📋</div>No trades match</div>';
+    return;
+  }
+
+  c.innerHTML = '';
+  for (const t of trades) {
+    const card = document.createElement('div');
+    const cls = t.status === 'pending' ? 'pending' : t.pnl > 0 ? 'win' : 'loss';
+    card.className = `trade-card ${cls}`;
+    const pnlClass = t.status === 'pending' ? 'pend' : t.pnl > 0 ? 'pos' : 'neg';
+    const pnlText = t.status === 'pending' ? 'OPEN' : `${fmtSign(t.pnl)} USDC`;
+    card.innerHTML = `
+      <div class="trade-top">
+        <div class="trade-pair">${t.pair}</div>
+        <div class="trade-pnl ${pnlClass}">${pnlText}</div>
+      </div>
+      <div class="trade-detail">
+        <span>Gap: ${t.gap.toFixed(3)}%</span>
+        <span>Size: $${t.size}</span>
+        <span>${t.status === 'pending' ? 'Open' : (t.pnl > 0 ? '✓ Win' : '✗ Loss')}</span>
+        <span>${formatDate(t.openTime)}</span>
+      </div>`;
+    c.appendChild(card);
+  }
+}
+
+// ─── Performance ──────────────────────────────────────────────────────────────
+function renderPerformance() {
+  const closed = state.trades.filter(t => t.status === 'closed');
+  const wins = closed.filter(t => t.pnl > 0);
+  const losses = closed.filter(t => t.pnl <= 0);
+  const totalPnl = state.balance - STARTING_BALANCE;
+  const winRate = closed.length ? (wins.length / closed.length * 100) : null;
+  const avgWin = wins.length ? wins.reduce((s,t) => s + t.pnl, 0) / wins.length : null;
+  const avgLoss = losses.length ? losses.reduce((s,t) => s + t.pnl, 0) / losses.length : null;
+  const bestTrade = closed.length ? Math.max(...closed.map(t => t.pnl)) : null;
+  const worstTrade = closed.length ? Math.min(...closed.map(t => t.pnl)) : null;
+
+  const pnlEl = $('perf-total-pnl');
+  pnlEl.textContent = fmtSign(totalPnl) + ' USDC';
+  pnlEl.className = `perf-val ${totalPnl >= 0 ? 'pos' : 'neg'}`;
+
+  $('perf-winrate').textContent = winRate !== null ? winRate.toFixed(1) + '%' : '—';
+  $('perf-avg-win').textContent = avgWin !== null ? '+' + fmt(avgWin) : '—';
+  $('perf-avg-loss').textContent = avgLoss !== null ? fmt(avgLoss) : '—';
+  $('perf-best-trade').textContent = bestTrade !== null ? fmtSign(bestTrade) : '—';
+  $('perf-worst-trade').textContent = worstTrade !== null ? fmtSign(worstTrade) : '—';
+
+  drawEquityChart();
+  renderPairBreakdown(closed);
+}
+
+function drawEquityChart() {
+  const canvas = $('equity-canvas');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const W = canvas.offsetWidth || 300;
+  const H = 120;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.scale(dpr, dpr);
+
+  const curve = state.equityCurve;
+  if (curve.length < 2) {
+    ctx.fillStyle = '#4a4a6a';
+    ctx.font = '12px IBM Plex Mono';
+    ctx.textAlign = 'center';
+    ctx.fillText('Need more data', W/2, H/2);
+    return;
+  }
+
+  const vals = curve.map(p => p.v);
+  const minV = Math.min(...vals) * 0.998;
+  const maxV = Math.max(...vals) * 1.002;
+  const range = maxV - minV || 1;
+
+  const pts = curve.map((p, i) => ({
+    x: (i / (curve.length - 1)) * W,
+    y: H - ((p.v - minV) / range) * (H - 20) - 10
+  }));
+
+  // Gradient fill
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#00ff9d33');
+  grad.addColorStop(1, '#00ff9d00');
+
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  pts.slice(1).forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.lineTo(W, H);
+  ctx.lineTo(0, H);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Line
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  pts.slice(1).forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.strokeStyle = '#00ff9d';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Start line
+  const startY = H - ((STARTING_BALANCE - minV) / range) * (H - 20) - 10;
+  ctx.beginPath();
+  ctx.setLineDash([4, 4]);
+  ctx.moveTo(0, startY);
+  ctx.lineTo(W, startY);
+  ctx.strokeStyle = '#4a4a6a';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function renderPairBreakdown(closed) {
+  const c = $('pair-breakdown');
+  if (!closed.length) {
+    c.innerHTML = '<div class="empty-state" style="padding:16px 0"><div class="icon">📊</div>No data yet</div>';
+    return;
+  }
+  const byPair = {};
+  for (const t of closed) {
+    if (!byPair[t.pair]) byPair[t.pair] = 0;
+    byPair[t.pair] += t.pnl;
+  }
+  const entries = Object.entries(byPair).sort((a,b) => b[1]-a[1]);
+  const maxAbs = Math.max(...entries.map(([,v]) => Math.abs(v)), 0.01);
+
+  c.innerHTML = '';
+  for (const [pair, pnl] of entries) {
+    const pct = Math.abs(pnl) / maxAbs * 100;
+    const row = document.createElement('div');
+    row.className = 'pair-row';
+    row.innerHTML = `
+      <div class="pair-name">${pair}</div>
+      <div class="pair-bar-wrap"><div class="pair-bar ${pnl < 0 ? 'neg' : ''}" style="width:${pct}%"></div></div>
+      <div class="pair-pnl ${pnl >= 0 ? 'pos' : 'neg'}">${fmtSign(pnl)}</div>`;
+    c.appendChild(row);
+  }
+}
+
+// ─── Paper Trading Logic ──────────────────────────────────────────────────────
+function openPaperTrade(pair, gap, pA, pB) {
+  if (state.balance < TRADE_SIZE) {
+    log('Balance too low to open trade', 'warn');
+    return;
+  }
+  const feeCost = TRADE_SIZE * FEE_RATE * 2; // entry + exit fee estimate
+  const trade = {
+    id: Date.now() + Math.random(),
+    pair,
+    gap,
+    size: TRADE_SIZE,
+    entryPriceA: pA,
+    entryPriceB: pB,
+    feeCost,
+    openTime: Date.now(),
+    status: 'pending',
+    pnl: 0,
+  };
+  state.balance -= TRADE_SIZE;
+  state.trades.push(trade);
+  saveState();
+  log(`📥 TRADE OPEN: ${pair} | Gap ${gap.toFixed(3)}% | Size $${TRADE_SIZE} | Fees ~$${feeCost.toFixed(3)}`, 'trade');
+  updateHero();
+  return trade;
+}
+
+function closePaperTrade(trade) {
+  if (trade.status !== 'pending') return;
+
+  // Simulate: the arb gap closes partially. 
+  // Realistic outcome: we capture (gap - fees). Sometimes gap closes against us (slippage).
+  // Add small random slippage noise ±0.1%
+  const slippage = (Math.random() - 0.5) * 0.002 * trade.size;
+  const grossProfit = (trade.gap / 100) * trade.size;
+  const netPnl = grossProfit - trade.feeCost + slippage;
+
+  trade.pnl = parseFloat(netPnl.toFixed(4));
+  trade.status = 'closed';
+  trade.closeTime = Date.now();
+  state.balance += TRADE_SIZE + netPnl;
+  state.balance = parseFloat(state.balance.toFixed(4));
+
+  // Add to equity curve (sample every trade close)
+  state.equityCurve.push({ t: Date.now(), v: state.balance });
+  if (state.equityCurve.length > 500) state.equityCurve.shift();
+
+  saveState();
+
+  const emoji = netPnl > 0 ? '✅' : '❌';
+  log(`${emoji} TRADE CLOSE: ${trade.pair} | P&L: ${fmtSign(netPnl)} USDC | Balance: $${fmt(state.balance)}`,
+    netPnl > 0 ? 'good' : 'warn');
+
+  updateHero();
+}
+
+// Auto-close pending trades after HOLD_SECONDS
+function checkPendingTrades() {
+  const now = Date.now();
+  const pending = state.trades.filter(t => t.status === 'pending');
+  for (const t of pending) {
+    if ((now - t.openTime) >= HOLD_SECONDS * 1000) {
+      closePaperTrade(t);
+    }
+  }
+}
+
+// ─── Price Fetching & Scanning ────────────────────────────────────────────────
+async function fetchPrices() {
+  const ids = Object.values(TOKENS).join(',');
+  const url = `${CG_URL}?ids=${ids}&vs_currencies=usd`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`CoinGecko ${res.status}`);
+  const data = await res.json();
+  // data = { 'solana': { usd: 150.23 }, ... }
+  // normalise to { cgId: { price: "150.23" } }
+  const normalised = {};
+  for (const [cgId, val] of Object.entries(data)) {
+    normalised[cgId] = { price: String(val.usd) };
+  }
+  return normalised;
+}
+
+function calcGap(priceA, priceB, symA, symB) {
+  if (!priceA || !priceB) return null;
+  const pA = parseFloat(priceA.price);
+  const pB = parseFloat(priceB.price);
+  if (!pA || !pB) return null;
+
+  const key = `${symA}-${symB}`;
+  if (!priceHistory[key]) priceHistory[key] = [];
+  priceHistory[key].push({ pA, pB, t: Date.now() });
+  if (priceHistory[key].length > 20) priceHistory[key].shift();
+  if (priceHistory[key].length < 2) return null;
+
+  const prev = priceHistory[key][priceHistory[key].length - 2];
+  const curr = priceHistory[key][priceHistory[key].length - 1];
+  const prevRatio = prev.pA / prev.pB;
+  const currRatio = curr.pA / curr.pB;
+  const drift = Math.abs((currRatio - prevRatio) / prevRatio) * 100;
+
+  let stableGap = 0;
+  if ((symA==='USDC'||symA==='USDT') && (symB==='USDC'||symB==='USDT')) {
+    stableGap = Math.abs(pA - pB) / Math.min(pA, pB) * 100;
+  }
+
+  const gap = Math.max(drift, stableGap);
+  return { gap, pA, pB };
+}
+
+async function runScan() {
+  const threshold = parseInt($('threshold-slider').value) / 10;
+  totalScans++;
+  updateScanStats();
+
+  // Also check pending trades
+  checkPendingTrades();
+
+  try {
+    const prices = await fetchPrices();
+    currentPrices = prices;
+    let foundAny = false;
+    const newOpps = [];
+
+    for (const [symA, symB] of PAIRS) {
+      const result = calcGap(prices[TOKENS[symA]], prices[TOKENS[symB]], symA, symB);
+      if (!result) continue;
+
+      if (result.gap >= threshold) {
+        foundAny = true;
+        const opp = {
+          pair: `${symA}/${symB}`,
+          gap: result.gap,
+          pA: result.pA,
+          pB: result.pB,
+          time: Date.now(),
+          strong: result.gap >= threshold * 1.5,
+        };
+        newOpps.push(opp);
+
+        // Open a paper trade for this opportunity
+        openPaperTrade(opp.pair, opp.gap, opp.pA, opp.pB);
+        log(`⚡ Gap: ${opp.pair} ${opp.gap.toFixed(3)}%`, 'good');
+      }
+    }
+
+    liveOpps = newOpps.slice(0, 6);
+    if (!foundAny) log(`Scan #${totalScans} — no gaps above ${threshold.toFixed(1)}%`);
+
+    renderOpps();
+
+  } catch(err) {
+    log(`Error: ${err.message}`, 'err');
+    setStatus('error', 'API Error');
+  }
+}
+
+// ─── Controls ─────────────────────────────────────────────────────────────────
+$('threshold-slider').addEventListener('input', function() {
+  $('threshold-display').textContent = (parseInt(this.value)/10).toFixed(1) + '%';
+});
+
+$('btn-start').addEventListener('click', () => {
+  if (running) return;
+  running = true;
+  totalScans = 0;
+  liveOpps = [];
+  priceHistory = {};
+  $('btn-start').disabled = true;
+  $('btn-stop').disabled = false;
+  setStatus('live', 'Scanning...');
+  log('─── Paper trader started ───', 'info');
+  log(`Balance: $${fmt(state.balance)} USDC | Trade size: $${TRADE_SIZE} | Fees: ${(FEE_RATE*100).toFixed(1)}%/leg`, 'info');
+  runScan();
+  scanInterval = setInterval(runScan, 10000);
+  closeInterval = setInterval(checkPendingTrades, 3000);
+});
+
+$('btn-stop').addEventListener('click', () => {
+  if (!running) return;
+  running = false;
+  clearInterval(scanInterval);
+  clearInterval(closeInterval);
+  $('btn-start').disabled = false;
+  $('btn-stop').disabled = true;
+  setStatus('', 'Stopped');
+  const pnl = state.balance - STARTING_BALANCE;
+  log(`─── Stopped. Balance: $${fmt(state.balance)} | P&L: ${fmtSign(pnl)} ───`, 'warn');
+});
+
+$('btn-reset').addEventListener('click', () => {
+  if (!confirm('Reset virtual wallet? This clears all trades and resets balance to $1,000.')) return;
+  state = defaultState();
+  saveState();
+  totalScans = 0;
+  liveOpps = [];
+  priceHistory = {};
+  updateHero();
+  renderOpps();
+  log('Wallet reset to $1,000 USDC', 'warn');
+});
+
+// Refresh opps age labels
+setInterval(() => { if(liveOpps.length) renderOpps(); }, 5000);
+
+// ─── Init ──────────────────────────────────────────────────────────────────────
+updateHero();
+updateScanStats();
+renderOpps();
+</script>
+</body>
+</html>
